@@ -1,0 +1,408 @@
+{
+  "name": "Buddy4U • Google Play reviews → Support queue",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "replace-with-private-random-path",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "0825a3f8-c812-4448-aff2-0455f3795ccc",
+      "name": "Apify POST",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "d77ef2ca-fa28-427a-97be-95c057561743",
+      "notes": "Change Path before publishing. Keep the URL private.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const appId = 'com.whatsapp';\n const body = $input.first().json.body;\n if (body?.event === 'googlePlayReviews.runFailed') {\n   throw new Error('Apify runFailed. Open Google Play Reviews Scraper → Runs → Log. No rows written.');\n }\n if (body?.event !== 'googlePlayReviews.runFinished') throw new Error('Unexpected event');\n const { reviews, matchingReviews, startedAt } = body;\n if (body.notFound?.length) throw new Error('App not found. Check app ID and market.');\n if (!Array.isArray(reviews) || !Number.isSafeInteger(matchingReviews) || matchingReviews < 0 ||\n     reviews.length !== Math.min(10, matchingReviews) || !Number.isFinite(Date.parse(startedAt))) {\n   throw new Error('Invalid review summary');\n }\n if (!reviews.length) return [];\n const missingReviews = matchingReviews - reviews.length;\n const validLink = typeof body.datasetUrl === 'string' &&\n   /^https:\\/\\/console\\.apify\\.com\\/storage\\/datasets\\/[A-Za-z0-9]{17}$/.test(body.datasetUrl);\n const runHint = !missingReviews ? '' : validLink ? body.datasetUrl : 'Apify → Google Play Reviews Scraper → Runs → ' +\n    new Date(startedAt).toISOString() + ' → Dataset (filter 1–2 stars)';\n const seen = new Set();\n const rows = reviews.map(r => {\n   if (r.appId !== appId || ![1,2].includes(r.rating) || typeof r.reviewId !== 'string' ||\n       !/^[a-zA-Z0-9_-]{1,256}$/.test(r.reviewId) || typeof r.text !== 'string' ||\n       r.text.length > 49000 || !Number.isFinite(Date.parse(r.reviewedAt))) {\n     throw new Error('Check app ID, 1–2 star filter and review fields.');\n   }\n   if (seen.has(r.reviewId)) throw new Error('Repeated ID inside POST');\n   seen.add(r.reviewId);\n   const reviewUrl = 'https://play.google.com/store/apps/details?id=' +\n     encodeURIComponent(appId) + '&reviewId=' + encodeURIComponent(r.reviewId);\n   return {reviewId:r.reviewId, appId, rating:r.rating, text:r.text, reviewUrl,\n       reviewedAt:new Date(r.reviewedAt).toISOString(), appVersion:String(r.appVersion ?? '').slice(0,200),\n       missingReviews, runHint};\n });\n return [{json:{rows}}];"
+      },
+      "id": "1617df03-d3aa-4cdd-82c7-e1ebc59da30c",
+      "name": "Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        230,
+        0
+      ],
+      "notes": "Change appId here. Empty stops. Failure raises an n8n error.",
+      "notesInFlow": true
+    },
+    {
+      "name": "Sheet settings",
+      "id": "65332718-51b4-4ac5-b22f-06a775133088",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "56914230-5a32-4bf2-99e2-755a4bdb1f07",
+              "name": "spreadsheetId",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "6f41be9d-ed0a-4f0a-8b14-8d18d1a1811b",
+              "name": "tab",
+              "value": "Reviews",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "name": "Read Reviews",
+      "id": "4fbbe737-ced2-4903-ae91-e22781205fcd",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {},
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ encodeURIComponent($('Sheet settings').first().json.spreadsheetId) }}/values/{{ encodeURIComponent(\"'\" + $('Sheet settings').first().json.tab.replaceAll(\"'\", \"''\") + \"'\") }}?valueRenderOption=FORMULA"
+      },
+      "position": [
+        690,
+        0
+      ]
+    },
+    {
+      "name": "Check headers",
+      "id": "f3f60fc2-e6ab-4b81-9a55-f02c72de3739",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const headers = [\"reviewId\",\"appId\",\"rating\",\"text\",\"reviewUrl\",\"reviewedAt\",\"appVersion\",\"missingReviews\",\"runHint\",\"status\",\"owner\"];\nconst {range, values = []} = $input.first().json;\nif (!range || !Array.isArray(values)) throw Error('Unexpected Sheets response');\nif (values.length && headers.some((key,i) => values[0][i] !== key)) {\n  throw Error('Check A1:K1 against headers.csv or use an empty tab. No changes made.');\n}\nreturn [{json:{headers, empty:values.length === 0}}];"
+      },
+      "position": [
+        920,
+        0
+      ]
+    },
+    {
+      "name": "Empty tab?",
+      "id": "cfefa3d4-2dbe-468b-adf4-b234cbe87e38",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c99e1c67-075a-42ef-b024-db9e98bf3044",
+              "leftValue": "={{ $json.empty }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        1150,
+        0
+      ]
+    },
+    {
+      "name": "Write headers",
+      "id": "dd038554-5d5a-4028-93b4-8b36772d94d0",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {},
+        "method": "PUT",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ encodeURIComponent($('Sheet settings').first().json.spreadsheetId) }}/values/{{ encodeURIComponent(\"'\" + $('Sheet settings').first().json.tab.replaceAll(\"'\", \"''\") + \"'\") }}!A1:K1?valueInputOption=RAW",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { values: [$json.headers] } }}"
+      },
+      "position": [
+        1380,
+        -150
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ids = new Set();\nconst values = $('Read Reviews').first().json.values ?? [];\nfor (const [id, ...rest] of values.slice(1)) {\n  if (!id && !rest.some(v => v !== '' && v != null) && (id == null || id === '')) continue;\n  if (!id || ids.has(String(id))) throw Error('Missing or repeated reviewId in Reviews');\n  ids.add(String(id));\n}\nreturn $('Event').first().json.rows.map(row => ({\n  json: ids.has(row.reviewId) ? row : {...row, status:'New'}\n}));"
+      },
+      "id": "9f51f764-d613-4cf5-aa1d-a900f6c147d8",
+      "name": "Prepare rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1610,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Sheet settings').first().json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Sheet settings').first().json.tab }}"
+        },
+        "operation": "appendOrUpdate",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "reviewId"
+          ],
+          "schema": [
+            {
+              "id": "reviewId",
+              "displayName": "reviewId",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "appId",
+              "displayName": "appId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rating",
+              "displayName": "rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewUrl",
+              "displayName": "reviewUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewedAt",
+              "displayName": "reviewedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "appVersion",
+              "displayName": "appVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "missingReviews",
+              "displayName": "missingReviews",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "runHint",
+              "displayName": "runHint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "owner",
+              "displayName": "owner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "ceca11f3-819c-4d12-91ed-c31255ccc8b1",
+      "name": "Upsert reviews",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1840,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Apify POST": {
+      "main": [
+        [
+          {
+            "node": "Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event": {
+      "main": [
+        [
+          {
+            "node": "Sheet settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet settings": {
+      "main": [
+        [
+          {
+            "node": "Read Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Reviews": {
+      "main": [
+        [
+          {
+            "node": "Check headers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check headers": {
+      "main": [
+        [
+          {
+            "node": "Empty tab?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Empty tab?": {
+      "main": [
+        [
+          {
+            "node": "Write headers",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write headers": {
+      "main": [
+        [
+          {
+            "node": "Prepare rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare rows": {
+      "main": [
+        [
+          {
+            "node": "Upsert reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}

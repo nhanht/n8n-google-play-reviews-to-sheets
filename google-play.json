@@ -1,0 +1,10 @@
+{
+  "appIds": ["com.whatsapp"],
+  "country": "us",
+  "languages": ["en"],
+  "maxReviewsPerApp": 20,
+  "onlyNewReviews": true,
+  "stateName": "buddy-demo-play-us-en",
+  "alertRatings": [1, 2],
+  "alertAlways": true
+}

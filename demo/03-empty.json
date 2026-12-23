@@ -1,0 +1,20 @@
+{
+  "event": "googlePlayReviews.runFinished",
+  "onlyNewReviews": true,
+  "startedAt": "2026-12-23T01:00:00.000Z",
+  "finishedAt": "2026-12-23T01:00:03.000Z",
+  "totalReviews": 1,
+  "apps": [
+    {
+      "appId": "com.whatsapp",
+      "reviews": 1
+    }
+  ],
+  "notFound": [],
+  "alertRatings": [
+    1,
+    2
+  ],
+  "matchingReviews": 0,
+  "reviews": []
+}

@@ -1,0 +1,51 @@
+{
+  "event": "googlePlayReviews.runFinished",
+  "onlyNewReviews": true,
+  "startedAt": "2026-12-23T01:00:00.000Z",
+  "finishedAt": "2026-12-23T01:00:03.000Z",
+  "totalReviews": 3,
+  "apps": [
+    {
+      "appId": "com.whatsapp",
+      "reviews": 3
+    }
+  ],
+  "notFound": [],
+  "alertRatings": [
+    1,
+    2
+  ],
+  "matchingReviews": 2,
+  "reviews": [
+    {
+      "reviewId": "demo-001",
+      "appId": "com.whatsapp",
+      "language": "en",
+      "country": "us",
+      "userName": null,
+      "rating": 1,
+      "text": "After the update my voice notes freeze at 99%. Restarting did not help.",
+      "thumbsUpCount": 0,
+      "appVersion": "2.0-demo",
+      "reviewedAt": "2026-12-23T00:59:00Z",
+      "replyText": null,
+      "repliedAt": null,
+      "reviewUrl": "https://play.google.com/store/apps/details?id=com.whatsapp&reviewId=demo-001"
+    },
+    {
+      "reviewId": "demo-002",
+      "appId": "com.whatsapp",
+      "language": "en",
+      "country": "us",
+      "userName": null,
+      "rating": 2,
+      "text": "=1+1 is what I typed. Search closes when I paste it.",
+      "thumbsUpCount": 0,
+      "appVersion": "2.0-demo",
+      "reviewedAt": "2026-12-23T00:58:00Z",
+      "replyText": null,
+      "repliedAt": null,
+      "reviewUrl": "https://play.google.com/store/apps/details?id=com.whatsapp&reviewId=demo-002"
+    }
+  ]
+}
